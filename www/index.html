@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#09090b">
+<title>TokGallery</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#09090b;color:white;font-family:Arial,sans-serif}
+header{height:60px;padding:15px;display:flex;justify-content:space-between;background:#151519;position:sticky;top:0;z-index:5}
+.logo{font-size:23px;font-weight:bold}.logo span{color:#ff3158}
+button,label{cursor:pointer}
+.btn{background:#292930;color:white;border:0;padding:10px 14px;border-radius:10px}
+.primary{background:#ff3158}
+.filters{display:flex;gap:8px;padding:12px;overflow:auto}
+.filter{border:1px solid #444;background:#202026;color:white;padding:9px 16px;border-radius:20px;white-space:nowrap}
+.filter.active{background:white;color:black}
+#albums{display:flex;gap:8px;padding:8px 12px;overflow:auto}
+.album{background:#202026;color:white;border:0;border-radius:18px;padding:9px 14px;white-space:nowrap}
+.album.active{background:#ff3158}
+#feed{height:calc(100dvh - 160px);overflow-y:auto;scroll-snap-type:y mandatory}
+.item{height:100%;min-height:400px;position:relative;scroll-snap-align:start;background:#111;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.item img,.item video{width:100%;height:100%;object-fit:contain}
+.info{position:absolute;bottom:0;left:0;right:0;padding:55px 15px 18px;background:linear-gradient(transparent,#000c);display:flex;justify-content:space-between;align-items:end}
+.name{font-weight:bold;overflow-wrap:anywhere}
+.tools{display:flex;flex-direction:column;gap:10px}
+.tool{width:44px;height:44px;border:0;border-radius:50%;background:#333;color:white;font-size:20px}
+.empty{text-align:center;padding:65px 25px;color:#aaa}
+input{display:none}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">Tok<span>Gallery</span></div>
+ <label class="btn primary" for="files">＋ Añadir</label>
+ <input id="files" type="file" accept="image/*,video/*" multiple>
+</header>
+
+<nav class="filters">
+ <button class="filter active" data-filter="all">Todo</button>
+ <button class="filter" data-filter="video">Videos</button>
+ <button class="filter" data-filter="image">Fotos</button>
+ <button class="filter" data-filter="favorite">♥ Favoritos</button>
+</nav>
+
+<div id="albums">
+ <button class="album active" data-album="all">Todos</button>
+ <button class="album" id="newAlbum">＋ Álbum</button>
+</div>
+
+<main id="feed">
+ <div class="empty">
+  <h2>Bienvenido a TokGallery</h2>
+  <p>Tu espacio para guardar y disfrutar tus recuerdos.</p>
+  <p>Selecciona fotos o videos para comenzar.</p>
+ </div>
+</main>
+
+<script>
+const feed=document.getElementById('feed');
+let files=[],filter='all',album='all',albums=['Sin álbum'];
+
+document.getElementById('files').onchange=e=>{
+ [...e.target.files].forEach(f=>{
+  if(!f.type.startsWith('image/')&&!f.type.startsWith('video/'))return;
+  files.push({id:Date.now()+Math.random(),file:f,url:URL.createObjectURL(f),
+  type:f.type.startsWith('video/')?'video':'image',name:f.name,
+  album:'Sin álbum',favorite:false});
+ });
+ render();e.target.value='';
+};
+
+document.querySelector('.filters').onclick=e=>{
+ if(!e.target.dataset.filter)return;
+ filter=e.target.dataset.filter;
+ document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b===e.target));
+ render();
+};
+
+document.getElementById('newAlbum').onclick=()=>{
+ let n=prompt('Nombre del álbum');
+ if(n&&n.trim()&&!albums.includes(n.trim())){
+  albums.push(n.trim());album=n.trim();renderAlbums();render();
+ }
+};
+
+function renderAlbums(){
+ let box=document.getElementById('albums');
+ box.innerHTML='<button class="album" data-album="all">Todos</button>'+
+ '<button class="album" id="newAlbum">＋ Álbum</button>'+
+ albums.map(a=>`<button class="album" data-album="${a}">${a}</button>`).join('');
+ box.querySelectorAll('[data-album]').forEach(b=>{
+  b.classList.toggle('active',b.dataset.album===album);
+  b.onclick=()=>{album=b.dataset.album;renderAlbums();render()};
+ });
+ document.getElementById('newAlbum').onclick=()=>{
+  let n=prompt('Nombre del álbum');
+  if(n&&n.trim()&&!albums.includes(n.trim())){albums.push(n.trim());album=n.trim();renderAlbums();render()}
+ };
+}
+
+function render(){
+ renderAlbums();
+ let list=files.filter(f=>(filter==='all'||(filter==='favorite'?f.favorite:f.type===filter))&&(album==='all'||f.album===album));
+ if(!list.length){feed.innerHTML='<div class="empty"><h2>Tu galería está vacía</h2><p>Agrega fotos y videos para comenzar.</p></div>';return}
+ feed.innerHTML=list.map(f=>`
+ <article class="item" data-id="${f.id}">
+ ${f.type==='video'?`<video src="${f.url}" muted loop playsinline></video>`:`<img src="${f.url}">`}
+ <div class="info"><div><div class="name">${f.name}</div><small>${f.album}</small></div>
+ <div class="tools"><button class="tool fav">${f.favorite?'♥':'♡'}</button><button class="tool move">↗</button></div></div>
+ </article>`).join('');
+ observe();
+}
+
+let observer;
+function observe(){
+ if(observer)observer.disconnect();
+ observer=new IntersectionObserver(entries=>entries.forEach(e=>{
+  let v=e.target.querySelector('video');if(!v)return;
+  if(e.isIntersecting)v.play().catch(()=>{});else v.pause();
+ }),{root:feed,threshold:.6});
+ feed.querySelectorAll('.item').forEach(x=>observer.observe(x));
+}
+
+feed.onclick=e=>{
+ let card=e.target.closest('.item');if(!card)return;
+ let f=files.find(x=>String(x.id)===card.dataset.id);if(!f)return;
+ if(e.target.closest('.fav')){f.favorite=!f.favorite;render()}
+ if(e.target.closest('.move')){
+  let n=prompt('Nombre del álbum destino',f.album);
+  if(n&&n.trim()){
+   if(!albums.includes(n.trim()))albums.push(n.trim());
+   f.album=n.trim();render();
+  }
+ }
+};
+</script>
+</body>
+</html>
